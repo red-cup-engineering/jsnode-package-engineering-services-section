@@ -22,12 +22,21 @@ function calledName(expression) {
   return expression.property.type === "Identifier" ? expression.property.name : null;
 }
 
-/** Read the package's established syntactic reference policy from a JSX program. */
-export function readJsxHouseSpecifiers(text) {
-  if (typeof javascriptParser.parseJsx !== "function") return null;
+/** Read the package's syntactic reference policy from a JavaScript or JSX program. */
+export function readJavaScriptHouseSpecifiers(text, fileName) {
+  const jsx = fileName.endsWith(".jsx");
+  if (jsx ? typeof javascriptParser.parseJsx !== "function" : !javascriptParser.javascriptParserFeatures?.markParenthesized) {
+    return null;
+  }
+  const program = jsx ? javascriptParser.parseJsx(text) : javascriptParser.parseJavaScript(text, {
+    markParenthesized: true,
+    sourceType: fileName.endsWith(".cjs") ? "script" : "module",
+  });
+  // Earlier parser artifacts and legacy literal spellings retain their existing diagnostics.
+  if (program.tokens.some(token => token.legacy)) return null;
   const found = new Set();
   const add = value => { if (typeof value === "string" && HOUSE_SCOPE.test(value)) found.add(value); };
-  javascriptParser.walkJavaScript(javascriptParser.parseJsx(text), node => {
+  javascriptParser.walkJavaScript(program, node => {
     if (MODULE_DECLARATIONS.has(node.type) || node.type === "ImportExpression") add(directLiteralOf(node.source));
     if (node.type === "CallExpression" && isHousePackageResolver(calledName(node.callee))) {
       add(directLiteralOf(node.arguments[0]));

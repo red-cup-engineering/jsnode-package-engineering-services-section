@@ -35,3 +35,16 @@ test("interface and manifest inventory reuse installed JSX extraction", () => {
   assert.deepEqual(interfaces.map(row => row.specifier), [...specifiers, "@red-cup-engineering/test-support"]);
   assert.deepEqual(interfaces.map(row => row.role), [...specifiers.map(() => "runtime"), "test"]);
 });
+
+test("ordinary JS scans imports, loader calls and routes through the compatible source tree", () => {
+  const source = `export * from "@red-cup-engineering/exported";
+    const load = require("@red-cup-engineering/loaded");
+    import(("@red-cup-engineering/grouped"));
+    resolveSource(\`@red-cup-engineering/resolved/sub\`);
+    const route = "@red-cup-engineering/routed:read";`;
+  const expected = ["exported", "loaded", "resolved/sub", "routed"].map(name => "@red-cup-engineering/" + name);
+  for (const fileName of ["source.js", "source.mjs", "source.cjs"]) {
+    assert.deepEqual(houseSpecifiersOfText(source, { fileName }), expected);
+  }
+  assert.deepEqual(houseSpecifiersOfText(source), expected);
+});
