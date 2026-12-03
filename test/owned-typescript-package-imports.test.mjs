@@ -78,7 +78,7 @@ test("installed readers admit supported typed source without loading TypeScript"
 test("typed interface and manifest inventories retain ownership and compatibility fallback", () => {
   const files = [
     { path: "src/view.tsx", text: tsx },
-    { path: "test/fixture.cts", text: `enum Fallback { Route = "${prefix}fallback:read" }` },
+    { path: "test/fixture.cts", text: `namespace Fallback { export const Route = "${prefix}fallback:read"; }` },
     { path: "src/types.d.ts", text: `type Omitted = import("${prefix}declaration");` },
     { path: "nested/broken.mts", text: "const broken :" },
   ];
@@ -91,7 +91,7 @@ test("typed interface and manifest inventories retain ownership and compatibilit
     "type T = import().Shape;",
     "const broken: = true;",
     'import Wrong { Name } from "source";',
-    "enum Fallback { A = }",
+    "namespace Fallback { export const A = }",
   ]) {
     assert.throws(() => houseSpecifiersOfText(text, { fileName }),
       error => error instanceof SyntaxError && error.message.startsWith(fileName + ":"));
@@ -128,6 +128,17 @@ test("class type dependencies and ambient declarations match the compatibility i
       read<T>(): T { return loader.resolve("${prefix}runtime"); }
     }`;
   const expected = ["base", "data", "input", "model", "options", "promise", "result", "runtime", "setup"].map(name => prefix + name);
+  assert.deepEqual(fallback.houseSpecifiersOfText(source, { fileName }), expected);
+  assert.deepEqual(houseSpecifiersOfText(source, { fileName }), expected);
+});
+
+test("enum values and return predicates contribute their authored references", () => {
+  const fileName = "src/guards.ts";
+  const source = `export const enum Route { Read = "${prefix}route:read" }
+    declare function assert(value: unknown): asserts value is import("${prefix}assertion").Value;
+    type Filter = (value: unknown) => value is import("${prefix}filter").Value;
+    export const good = (value: unknown): value is import("${prefix}guard").Value => Boolean(value);`;
+  const expected = ["assertion", "filter", "guard", "route"].map(name => prefix + name);
   assert.deepEqual(fallback.houseSpecifiersOfText(source, { fileName }), expected);
   assert.deepEqual(houseSpecifiersOfText(source, { fileName }), expected);
 });
