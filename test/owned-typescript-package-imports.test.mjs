@@ -159,3 +159,19 @@ test("TypeScript module scope records requests without treating the module name 
   assert.deepEqual(fallback.houseSpecifiersOfText(source, { fileName }), expected);
   assert.deepEqual(houseSpecifiersOfText(source, { fileName }), expected);
 });
+
+test("signature references remain readable in direct declarations without adding package demand", () => {
+  const fileName = "src/public.d.mts";
+  const source = `export interface Router {
+      get [Symbol.toStringTag](): import("${prefix}tag").Label;
+      (request: import("${prefix}request").Request): import("${prefix}response").Response;
+      new<T extends import("${prefix}config").Type>(options: T): Router;
+    }
+    type Factory = abstract new ({ path }: import("${prefix}factory").Input) => Router;`;
+  const expected = ["config", "factory", "request", "response", "tag"].map(name => prefix + name);
+  assert.deepEqual(fallback.houseSpecifiersOfText(source, { fileName }), expected);
+  assert.deepEqual(houseSpecifiersOfText(source, { fileName }), expected);
+  const inventory = importsOfFiles([{ path: fileName, text: source }]);
+  assert.equal(inventory.runtime.size, 0);
+  assert.equal(inventory.test.size, 0);
+});
