@@ -1,7 +1,10 @@
 import * as javascriptParser from "@red-cup-engineering/javascript-parser-service";
 import { HOUSE_SCOPE, isHousePackageResolver, routeSpecifierOf } from "./package-imports.mjs";
 
-const MODULE_DECLARATIONS = new Set(["ImportDeclaration", "ExportNamedDeclaration", "ExportAllDeclaration"]);
+const MODULE_SOURCE_NODES = new Set([
+  "ImportDeclaration", "ExportNamedDeclaration", "ExportAllDeclaration", "ImportExpression",
+  "TSImportEqualsDeclaration", "TSImportType",
+]);
 
 function literalOf(node) {
   if (node?.type === "Literal" && typeof node.value === "string") return node.value;
@@ -22,22 +25,28 @@ function calledName(expression) {
   return expression.property.type === "Identifier" ? expression.property.name : null;
 }
 
-/** Read the package's syntactic reference policy from a JavaScript or JSX program. */
-export function readJavaScriptHouseSpecifiers(text, fileName) {
-  const jsx = fileName.endsWith(".jsx");
-  if (jsx ? typeof javascriptParser.parseJsx !== "function" : !javascriptParser.javascriptParserFeatures?.markParenthesized) {
-    return null;
+function parseOwnedSource(text, fileName) {
+  if (/\.[cm]?tsx?$/u.test(fileName)) {
+    return javascriptParser.parseTypeScript?.(text, { jsx: fileName.endsWith(".tsx") });
   }
-  const program = jsx ? javascriptParser.parseJsx(text) : javascriptParser.parseJavaScript(text, {
+  if (fileName.endsWith(".jsx")) return javascriptParser.parseJsx?.(text);
+  if (!javascriptParser.javascriptParserFeatures?.markParenthesized) return null;
+  return javascriptParser.parseJavaScript(text, {
     markParenthesized: true,
     sourceType: fileName.endsWith(".cjs") ? "script" : "module",
   });
+}
+
+/** Read the package's syntactic reference policy from an owned syntax tree. */
+export function readJavaScriptHouseSpecifiers(text, fileName) {
+  const program = parseOwnedSource(text, fileName);
+  if (!program) return null;
   // Earlier parser artifacts and legacy literal spellings retain their existing diagnostics.
   if (program.tokens.some(token => token.legacy)) return null;
   const found = new Set();
   const add = value => { if (typeof value === "string" && HOUSE_SCOPE.test(value)) found.add(value); };
   javascriptParser.walkJavaScript(program, node => {
-    if (MODULE_DECLARATIONS.has(node.type) || node.type === "ImportExpression") add(directLiteralOf(node.source));
+    if (MODULE_SOURCE_NODES.has(node.type)) add(directLiteralOf(node.source));
     if (node.type === "CallExpression" && isHousePackageResolver(calledName(node.callee))) {
       add(directLiteralOf(node.arguments[0]));
     }
