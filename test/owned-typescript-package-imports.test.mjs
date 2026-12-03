@@ -116,3 +116,18 @@ test("utility type references retain the installed compatibility reader's invent
   assert.deepEqual(fallback.houseSpecifiersOfText(source, { fileName }), expected);
   assert.deepEqual(houseSpecifiersOfText(source, { fileName }), expected);
 });
+
+test("class type dependencies and ambient declarations match the compatibility inventory", () => {
+  const fileName = "src/reader.mts";
+  const source = `declare function open(x: import("${prefix}input").Args): typeof import("${prefix}result").Open;
+    export abstract class Reader extends Base<import("${prefix}base").Type> implements Model<import("${prefix}model").Type> {
+      static { require("${prefix}setup"); }
+      readonly options?: import("${prefix}options").Type;
+      constructor(private readonly data: import("${prefix}data").Type) {}
+      abstract promise<T>(): import("${prefix}promise").Type<T>;
+      read<T>(): T { return loader.resolve("${prefix}runtime"); }
+    }`;
+  const expected = ["base", "data", "input", "model", "options", "promise", "result", "runtime", "setup"].map(name => prefix + name);
+  assert.deepEqual(fallback.houseSpecifiersOfText(source, { fileName }), expected);
+  assert.deepEqual(houseSpecifiersOfText(source, { fileName }), expected);
+});
