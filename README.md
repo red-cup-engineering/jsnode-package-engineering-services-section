@@ -946,10 +946,10 @@ Pass the array to its `commitPaths(repository, { paths, message })` API, or
 skip committing when it is empty. A write receipt is not a commit or permission
 to publish; call the owning Git service against the same unchanged worktree.
 The installed import reader uses the JavaScript parser service. A parser with
-`typedReferenceReading` reads a wider range of TypeScript and TSX and reports
-legacy typed literal diagnostics directly. Type-only imports, re-exports, and
-import types count as package references. Input outside the owned parser's
-grammar uses the pinned TypeScript 5.9.3 compatibility reader.
+`typedReferenceReading` reads TypeScript and TSX and reports qualified lexical
+diagnostics directly. Type-only imports, re-exports, and import types count as
+package references. The installed reader uses TypeScript 5.9.3 for remaining
+grammar and diagnostic compatibility.
 
 ## Deriving public behavior tests for an existing module
 

@@ -109,7 +109,7 @@ test("typed interface and manifest inventories retain ownership and parse diagno
   assert.deepEqual(interfaces.map(row => row.specifier), ["label", "lazy", "row", "view", "fallback"].map(name => prefix + name));
 });
 
-test("installed manifest and interface commands read typed files and report literal diagnostics without TypeScript", {
+test("installed manifest and interface commands read typed files and report lexical diagnostics without TypeScript", {
   skip: !hasOwnedTypedReferenceReading && "installed parser artifact predates owned typed reference reading",
 }, t => {
   const repository = mkdtempSync(join(tmpdir(), "jsnode-typed-inventory-"));
@@ -124,6 +124,9 @@ test("installed manifest and interface commands read typed files and report lite
     @configure(require("${supplier}/read"))
     class Use { [key: string]: import("${supplier}/read").Value; }
     await using resource = require("${supplier}/read");
+    interface Dynamic extends require("${supplier}/read") {}
+    const Local = @configure(require("${supplier}/read")) class {};
+    declare using ambient: import("${supplier}/read").Value;
   `);
   execFileSync("git", ["init", "-q", repository]);
   execFileSync("git", ["-C", repository, "add", "."]);
@@ -148,24 +151,101 @@ test("installed manifest and interface commands read typed files and report lite
   assert.deepEqual(JSON.parse(manifest.stdout).packages, []);
   assert.equal(JSON.parse(interfaces.stdout).imports, 1);
 
-  const legacy = String.raw`const value = "\141";`;
-  writeFileSync(join(repository, fileName), legacy);
-  for (const name of commands) {
-    const result = run(name);
-    assert.equal(result.status, 1);
-    assert.match(result.stderr, /SyntaxError: source\.ts:1:16: Octal escape sequences are not allowed/u);
+  for (const [text, message] of [
+    [String.raw`const value = "\141";`, "source.ts:1:16: Octal escape sequences are not allowed."],
+    ['const value = "🛰', "source.ts:1:18: Unterminated string literal."],
+    ["const value = 1__2;", "source.ts:1:17: Multiple consecutive numeric separators are not permitted."],
+    [String.raw`const value = "\x0";`, "source.ts:1:19: Hexadecimal digit expected."],
+    ["const value = /* 🛰\n", "source.ts:2:1: '*/' expected."],
+  ]) {
+    writeFileSync(join(repository, fileName), text);
+    for (const name of commands) {
+      const result = run(name);
+      assert.equal(result.status, 1);
+      assert.ok(result.stderr.includes("SyntaxError: " + message), result.stderr);
+    }
   }
 
+  const legacy = String.raw`const value = "\141";`;
   assert.throws(() => houseSpecifiersOfText(legacy, { fileName }), error => {
     assert.throws(() => fallback.houseSpecifiersOfText(legacy, { fileName }), { message: error.message });
     return true;
   });
 });
 
-test("unsupported typed syntax retains the compatibility inventory", () => {
+test("compound interface and class heritage retain reference evidence", () => {
   const fileName = "src/complex-heritage.ts";
-  const source = `interface Extended extends require("${prefix}dynamic-base") {}`;
-  const expected = [prefix + "dynamic-base"];
+  const source = `
+    interface Extended extends Plain.Base, require("${prefix}dynamic-base"),
+      mixin<import("${prefix}argument").T>(require("${prefix}factory")).Value<import("${prefix}result").T>, {}
+    interface ObjectBase extends { value: require("${prefix}value") } {}
+    interface Empty extends {}
+    class Implementation implements registry[require("${prefix}registry")], import("${prefix}module") {}
+  `;
+  const expected = ["argument", "dynamic-base", "factory", "module", "registry", "result", "value"].map(name => prefix + name);
+  assert.deepEqual(fallback.houseSpecifiersOfText(source, { fileName }), expected);
+  assert.deepEqual(houseSpecifiersOfText(source, { fileName }), expected);
+});
+
+test("malformed typed literals and comments have the compiler's first diagnostic", {
+  skip: !hasOwnedTypedReferenceReading && "installed parser artifact predates owned typed reference reading",
+}, () => {
+  const fileName = "src/literals.ts";
+  for (const source of [
+    'type Broken = "🛰',
+    'const broken = "text\r\n',
+    'const broken = "text\\',
+    'const broken = `🛰',
+    'const broken = `text ${1} tail',
+    'const broken = `text\\',
+    'const broken = /🛰\n',
+    'const broken = /text\\\n',
+    'const broken = 0b2;',
+    'const broken = 0o8;',
+    'const broken = 0xg;',
+    'const broken = 1e+;',
+    'const broken = 1e_2;',
+    'const broken = 0x_1;',
+    'const broken = 1__2;',
+    'const broken = 1.0n;',
+    'const broken = 1e3n;',
+    'const broken = 123name;',
+    'const broken = -012;',
+    'const broken = - 012;',
+    String.raw`const broken = "\xg0";`,
+    String.raw`const broken = "\x0g";`,
+    String.raw`const broken = "\u12";`,
+    String.raw`const broken = "\u{}";`,
+    String.raw`const broken = "\u{1`,
+    String.raw`const broken = "\u{1G}";`,
+    String.raw`const broken = "\u{110000}";`,
+    'const broken = /* 🛰\r\n',
+    '/* unfinished',
+  ]) {
+    let diagnostic;
+    assert.throws(() => fallback.houseSpecifiersOfText(source, { fileName }), error => {
+      diagnostic = error.message;
+      return error instanceof SyntaxError;
+    });
+    assert.throws(() => readJavaScriptHouseSpecifiers(source, fileName), error => {
+      assert.match(error.code, /^ERR_TYPED_(?:LITERAL|COMMENT)$/u);
+      assert.equal(`${fileName}:${error.line}:${error.column}: ${error.detail}`, diagnostic);
+      return true;
+    });
+    assert.throws(() => houseSpecifiersOfText(source, { fileName }), { message: diagnostic });
+  }
+});
+
+test("decorated class expressions and ambient resources retain their package references", () => {
+  const fileName = "src/resources.cts";
+  const source = `
+    const Local = @define(require("${prefix}decorator")) class {
+      declare value: import("${prefix}field").Value;
+    };
+    declare using first: import("${prefix}resource").Resource;
+    declare await using second = require("${prefix}initializer");
+  `;
+  const expected = ["decorator", "field", "initializer", "resource"].map(name => prefix + name);
   assert.deepEqual(fallback.houseSpecifiersOfText(source, { fileName }), expected);
   assert.deepEqual(houseSpecifiersOfText(source, { fileName }), expected);
 });

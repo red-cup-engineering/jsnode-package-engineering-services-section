@@ -3,7 +3,7 @@ import { HOUSE_SCOPE, isHousePackageResolver, routeSpecifierOf } from "./package
 
 const TYPESCRIPT_FILE = /\.[cm]?tsx?$/u;
 
-/** Whether the installed parser supplies qualified typed literal diagnostics. */
+/** Whether the installed parser supplies qualified TypeScript lexical diagnostics. */
 export function hasOwnedTypedReferenceReading(fileName) {
   return TYPESCRIPT_FILE.test(fileName) && javascriptParser.javascriptParserFeatures?.typedReferenceReading === true;
 }
