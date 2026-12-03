@@ -1,15 +1,15 @@
 /** Installed package entrypoint preserving the original direct reader API. */
 import { createRequire } from "node:module";
-import { classifyImportedPackages, createPackageImportReader } from "./package-imports.mjs";
+import { CODE_FILE, classifyImportedPackages, createPackageImportReader } from "./package-imports.mjs";
 import { readJavaScriptHouseSpecifiers } from "./package-imports-javascript.mjs";
 export { HOUSE_SCOPE, CODE_FILE, packageNameOf, codeRole, createPackageImportReader } from "./package-imports.mjs";
 
 const require = createRequire(import.meta.url);
 let compatibilityReader;
 
-/** Read JavaScript and JSX with the internal parser when it admits the source. */
+/** Read supported JavaScript, JSX and TypeScript with the internal parser. */
 export function houseSpecifiersOfText(text, { fileName = "module.js" } = {}) {
-  if (typeof text === "string" && typeof fileName === "string" && /\.(?:[cm]?js|jsx)$/u.test(fileName)) {
+  if (typeof text === "string" && typeof fileName === "string" && CODE_FILE.test(fileName)) {
     try {
       const ownReading = readJavaScriptHouseSpecifiers(text, fileName);
       if (ownReading !== null) return ownReading;
