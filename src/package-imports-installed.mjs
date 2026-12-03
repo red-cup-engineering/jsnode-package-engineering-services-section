@@ -17,7 +17,7 @@ export function houseSpecifiersOfText(text, { fileName = "module.js" } = {}) {
     if (ownReading !== null) return ownReading;
   } catch (error) {
     if (!(error instanceof SyntaxError)) throw error;
-    if (error.code === "ERR_TYPED_LITERAL" && hasOwnedTypedReferenceReading(fileName)) {
+    if ((error.code === "ERR_TYPED_LITERAL" || error.code === "ERR_TYPED_COMMENT") && hasOwnedTypedReferenceReading(fileName)) {
       throw new SyntaxError(`${fileName}:${error.line}:${error.column}: ${error.detail}`);
     }
   }
