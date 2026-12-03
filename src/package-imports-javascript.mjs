@@ -1,6 +1,13 @@
 import * as javascriptParser from "@red-cup-engineering/javascript-parser-service";
 import { HOUSE_SCOPE, isHousePackageResolver, routeSpecifierOf } from "./package-imports.mjs";
 
+const TYPESCRIPT_FILE = /\.[cm]?tsx?$/u;
+
+/** Whether the installed parser supplies qualified typed literal diagnostics. */
+export function hasOwnedTypedReferenceReading(fileName) {
+  return TYPESCRIPT_FILE.test(fileName) && javascriptParser.javascriptParserFeatures?.typedReferenceReading === true;
+}
+
 const MODULE_SOURCE_NODES = new Set([
   "ImportDeclaration", "ExportNamedDeclaration", "ExportAllDeclaration", "ImportExpression",
   "TSImportEqualsDeclaration", "TSImportType",
@@ -26,7 +33,7 @@ function calledName(expression) {
 }
 
 function parseOwnedSource(text, fileName) {
-  if (/\.[cm]?tsx?$/u.test(fileName)) {
+  if (TYPESCRIPT_FILE.test(fileName)) {
     return javascriptParser.parseTypeScript?.(text, { jsx: fileName.endsWith(".tsx") });
   }
   if (fileName.endsWith(".jsx")) return javascriptParser.parseJsx?.(text);

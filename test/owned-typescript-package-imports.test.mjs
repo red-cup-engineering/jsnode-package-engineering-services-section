@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import test from "node:test";
 
 import * as javascriptParser from "@red-cup-engineering/javascript-parser-service";
@@ -11,6 +15,7 @@ import { houseImportsOfFiles } from "../src/workspace/package-interfaces.mjs";
 const prefix = "@red-cup-engineering/";
 const fallback = createPackageImportReader(ts);
 const hasOwnedTypeScript = typeof javascriptParser.parseTypeScript === "function";
+const hasOwnedTypedReferenceReading = javascriptParser.javascriptParserFeatures?.typedReferenceReading === true;
 const typed = `import type { Input } from "${prefix}input";
   import { type State as Shape, value } from "${prefix}state";
   import Component = require("${prefix}legacy");
@@ -75,7 +80,7 @@ test("installed readers admit supported typed source without loading TypeScript"
   assert.equal(result.trim(), "12\n4");
 });
 
-test("typed interface and manifest inventories retain ownership and compatibility fallback", () => {
+test("typed interface and manifest inventories retain ownership and parse diagnostics", () => {
   const files = [
     { path: "src/view.tsx", text: tsx },
     { path: "test/fixture.cts", text: `@decorate class Fallback { static route = "${prefix}fallback:read"; }` },
@@ -84,7 +89,8 @@ test("typed interface and manifest inventories retain ownership and compatibilit
   ];
   const options = { nestedRoots: ["nested"] };
   const { path: fileName, text } = files[1];
-  if (hasOwnedTypeScript) assert.throws(() => readJavaScriptHouseSpecifiers(text, fileName), SyntaxError);
+  if (hasOwnedTypedReferenceReading) assert.deepEqual(readJavaScriptHouseSpecifiers(text, fileName), [prefix + "fallback"]);
+  else if (hasOwnedTypeScript) assert.throws(() => readJavaScriptHouseSpecifiers(text, fileName), SyntaxError);
   else assert.equal(readJavaScriptHouseSpecifiers(text, fileName), null);
   assert.deepEqual(houseSpecifiersOfText(text, { fileName }), [prefix + "fallback"]);
   for (const text of [
@@ -101,6 +107,67 @@ test("typed interface and manifest inventories retain ownership and compatibilit
   assert.deepEqual([...imports.test], [[prefix + "fallback", [fileName]]]);
   const interfaces = houseImportsOfFiles("consumer", "workspace", files, options);
   assert.deepEqual(interfaces.map(row => row.specifier), ["label", "lazy", "row", "view", "fallback"].map(name => prefix + name));
+});
+
+test("installed manifest and interface commands read typed files and report literal diagnostics without TypeScript", {
+  skip: !hasOwnedTypedReferenceReading && "installed parser artifact predates owned typed reference reading",
+}, t => {
+  const repository = mkdtempSync(join(tmpdir(), "jsnode-typed-inventory-"));
+  t.after(() => rmSync(repository, { force: true, recursive: true }));
+  const fileName = "source.ts";
+  const supplier = prefix + "supplier";
+  mkdirSync(join(repository, "provider"));
+  writeFileSync(join(repository, "package.json"), JSON.stringify({ name: prefix + "consumer", dependencies: { [supplier]: "1.0.0" } }));
+  writeFileSync(join(repository, "provider", "package.json"), JSON.stringify({ name: supplier, exports: { "./read": "./read.js" } }));
+  writeFileSync(join(repository, "provider", "read.js"), "export const read = 1;");
+  writeFileSync(join(repository, fileName), `
+    @configure(require("${supplier}/read"))
+    class Use { [key: string]: import("${supplier}/read").Value; }
+    await using resource = require("${supplier}/read");
+  `);
+  execFileSync("git", ["init", "-q", repository]);
+  execFileSync("git", ["-C", repository, "add", "."]);
+
+  const prohibitTypeScript = `
+    import { registerHooks } from "node:module";
+    registerHooks({
+      resolve(specifier, context, nextResolve) {
+        if (specifier === "typescript") throw new Error("unexpected TypeScript load");
+        return nextResolve(specifier, context);
+      },
+    });
+  `;
+  const run = name => spawnSync(process.execPath, [
+    "--import", "data:text/javascript," + encodeURIComponent(prohibitTypeScript),
+    fileURLToPath(new URL("../scripts/" + name, import.meta.url)), "--check", repository,
+  ], { encoding: "utf8" });
+
+  const commands = ["sync-package-manifest.mjs", "check-package-interfaces.mjs"];
+  const [manifest, interfaces] = commands.map(run);
+  for (const result of [manifest, interfaces]) assert.equal(result.status, 0, result.stderr || result.stdout);
+  assert.deepEqual(JSON.parse(manifest.stdout).packages, []);
+  assert.equal(JSON.parse(interfaces.stdout).imports, 1);
+
+  const legacy = String.raw`const value = "\141";`;
+  writeFileSync(join(repository, fileName), legacy);
+  for (const name of commands) {
+    const result = run(name);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /SyntaxError: source\.ts:1:16: Octal escape sequences are not allowed/u);
+  }
+
+  assert.throws(() => houseSpecifiersOfText(legacy, { fileName }), error => {
+    assert.throws(() => fallback.houseSpecifiersOfText(legacy, { fileName }), { message: error.message });
+    return true;
+  });
+});
+
+test("unsupported typed syntax retains the compatibility inventory", () => {
+  const fileName = "src/complex-heritage.ts";
+  const source = `interface Extended extends require("${prefix}dynamic-base") {}`;
+  const expected = [prefix + "dynamic-base"];
+  assert.deepEqual(fallback.houseSpecifiersOfText(source, { fileName }), expected);
+  assert.deepEqual(houseSpecifiersOfText(source, { fileName }), expected);
 });
 
 test("utility type references retain the installed compatibility reader's inventory", () => {
