@@ -21,6 +21,16 @@ const NOT_CODE_PATH = /(?:^|\/)(?:legacy|vendor|vendored|node_modules)\//u;
 const RESOLVER_NAME = /^[\w$]*[Rr]esolve[\w$]*$/u;
 const ROUTE = /^(@[a-z0-9][\w.-]*\/[a-z0-9][\w.-]*(?:\/[^'"\s:]*)?):[A-Za-z_$][\w$]*$/u;
 
+/** Whether the original syntactic policy recognizes a call name. */
+export function isHousePackageResolver(name) {
+  return name === "require" || name === "getBuiltinModule" || typeof name === "string" && RESOLVER_NAME.test(name);
+}
+
+/** Read the specifier from a literal route of the form package/path:operation. */
+export function routeSpecifierOf(value) {
+  return typeof value === "string" ? ROUTE.exec(value)?.[1] : undefined;
+}
+
 /** The package named by a package/subpath specifier. */
 export function packageNameOf(specifier) {
   const [scope, name] = String(specifier).split("/");
@@ -77,36 +87,38 @@ export function createPackageImportReader(typescript) {
       if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) add(stringOf(node.argument.literal));
       if (ts.isCallExpression(node)) {
         const name = calledName(node.expression);
-        if (node.expression.kind === ts.SyntaxKind.ImportKeyword || name === "require" || name === "getBuiltinModule"
-          || typeof name === "string" && RESOLVER_NAME.test(name)) add(stringOf(node.arguments[0]));
+        if (node.expression.kind === ts.SyntaxKind.ImportKeyword || isHousePackageResolver(name)) add(stringOf(node.arguments[0]));
       }
-      const value = stringOf(node), route = value === null ? null : ROUTE.exec(value);
-      if (route) add(route[1]);
+      add(routeSpecifierOf(stringOf(node)));
       ts.forEachChild(node, visit);
     };
     visit(source);
     return [...found].sort();
   }
 
-  /** Original runtime/test package ownership over package-relative source files. */
-  function importsOfFiles(files, { nestedRoots = [] } = {}) {
-    const runtime = new Map(), test = new Map();
-    const nested = nestedRoots.filter(root => root && root !== ".");
-    for (const { path, text } of files) {
-      if (nested.some(root => path === root || path.startsWith(`${root}/`))) continue;
-      const role = codeRole(path);
-      if (!role) continue;
-      for (const specifier of houseSpecifiersOfText(text, { fileName: path })) {
-        const into = role === "runtime" ? runtime : test, name = packageNameOf(specifier);
-        if (!into.has(name)) into.set(name, new Set());
-        into.get(name).add(path);
-      }
+  return Object.freeze({
+    houseSpecifiersOfText,
+    importsOfFiles: (files, options) => classifyImportedPackages(files, options, houseSpecifiersOfText),
+  });
+}
+
+/** Original runtime/test package ownership over package-relative source files. */
+export function classifyImportedPackages(files, { nestedRoots = [] } = {}, readSpecifiers) {
+  const runtime = new Map(), test = new Map();
+  const nested = nestedRoots.filter(root => root && root !== ".");
+  for (const { path, text } of files) {
+    if (nested.some(root => path === root || path.startsWith(`${root}/`))) continue;
+    const role = codeRole(path);
+    if (!role) continue;
+    for (const specifier of readSpecifiers(text, { fileName: path })) {
+      const into = role === "runtime" ? runtime : test, name = packageNameOf(specifier);
+      if (!into.has(name)) into.set(name, new Set());
+      into.get(name).add(path);
     }
-    for (const name of runtime.keys()) test.delete(name);
-    const sorted = map => new Map([...map].sort(([a], [b]) => a.localeCompare(b)).map(([name, paths]) => [name, [...paths].sort()]));
-    return Object.freeze({ runtime: sorted(runtime), test: sorted(test) });
   }
-  return Object.freeze({ houseSpecifiersOfText, importsOfFiles });
+  for (const name of runtime.keys()) test.delete(name);
+  const sorted = map => new Map([...map].sort(([a], [b]) => a.localeCompare(b)).map(([name, paths]) => [name, [...paths].sort()]));
+  return Object.freeze({ runtime: sorted(runtime), test: sorted(test) });
 }
 
 /** Existing direct entrypoint, with explicit parser selection rather than ambient loading. */
