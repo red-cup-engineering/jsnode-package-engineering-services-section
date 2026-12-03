@@ -945,12 +945,11 @@ query, when passing the rewrite to git-engine's exact-path commit,
 Pass the array to its `commitPaths(repository, { paths, message })` API, or
 skip committing when it is empty. A write receipt is not a commit or permission
 to publish; call the owning Git service against the same unchanged worktree.
-The installed import reader uses the owned parser for supported JavaScript,
-JSX, TypeScript, and TSX syntax. Type-only imports, re-exports, and import types
-count as package references. The explicitly pinned TypeScript 5.9.3 reader
-covers sources outside the owned parser's grammar and supplies compatibility
-diagnostics. Run `npm run test:manifest-custody` against an installed
-TypeScript supplier for the real CLI behavior.
+The installed import reader uses the JavaScript parser service. A parser with
+`typedReferenceReading` reads a wider range of TypeScript and TSX and reports
+legacy typed literal diagnostics directly. Type-only imports, re-exports, and
+import types count as package references. Input outside the owned parser's
+grammar uses the pinned TypeScript 5.9.3 compatibility reader.
 
 ## Deriving public behavior tests for an existing module
 
