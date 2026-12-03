@@ -78,7 +78,7 @@ test("installed readers admit supported typed source without loading TypeScript"
 test("typed interface and manifest inventories retain ownership and compatibility fallback", () => {
   const files = [
     { path: "src/view.tsx", text: tsx },
-    { path: "test/fixture.cts", text: `namespace Fallback { export const Route = "${prefix}fallback:read"; }` },
+    { path: "test/fixture.cts", text: `@decorate class Fallback { static route = "${prefix}fallback:read"; }` },
     { path: "src/types.d.ts", text: `type Omitted = import("${prefix}declaration");` },
     { path: "nested/broken.mts", text: "const broken :" },
   ];
@@ -91,7 +91,7 @@ test("typed interface and manifest inventories retain ownership and compatibilit
     "type T = import().Shape;",
     "const broken: = true;",
     'import Wrong { Name } from "source";',
-    "namespace Fallback { export const A = }",
+    "@decorate class Fallback { static route = }",
   ]) {
     assert.throws(() => houseSpecifiersOfText(text, { fileName }),
       error => error instanceof SyntaxError && error.message.startsWith(fileName + ":"));
@@ -139,6 +139,23 @@ test("enum values and return predicates contribute their authored references", (
     type Filter = (value: unknown) => value is import("${prefix}filter").Value;
     export const good = (value: unknown): value is import("${prefix}guard").Value => Boolean(value);`;
   const expected = ["assertion", "filter", "guard", "route"].map(name => prefix + name);
+  assert.deepEqual(fallback.houseSpecifiersOfText(source, { fileName }), expected);
+  assert.deepEqual(houseSpecifiersOfText(source, { fileName }), expected);
+});
+
+test("TypeScript module scope records requests without treating the module name as a dependency", () => {
+  const fileName = "src/module.cts";
+  const source = `declare module "${prefix}ambient" {
+      export type Element = import("${prefix}tree").Element;
+    }
+    namespace Outer.Inner {
+      export import View = require("${prefix}view");
+      export import Alias = View.Original;
+    }
+    declare global { interface State { field: import("${prefix}state").Field; } }
+    export as namespace API;
+    export = require("${prefix}implementation");`;
+  const expected = ["implementation", "state", "tree", "view"].map(name => prefix + name);
   assert.deepEqual(fallback.houseSpecifiersOfText(source, { fileName }), expected);
   assert.deepEqual(houseSpecifiersOfText(source, { fileName }), expected);
 });
