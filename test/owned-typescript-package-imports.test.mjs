@@ -102,3 +102,17 @@ test("typed interface and manifest inventories retain ownership and compatibilit
   const interfaces = houseImportsOfFiles("consumer", "workspace", files, options);
   assert.deepEqual(interfaces.map(row => row.specifier), ["label", "lazy", "row", "view", "fallback"].map(name => prefix + name));
 });
+
+test("utility type references retain the installed compatibility reader's inventory", () => {
+  const fileName = "src/utility.ts";
+  const source = [
+    'type Mapped = { readonly [Key in keyof import("@red-cup-engineering/model").T]-?: Key };',
+    'type Table<T> = [head: import("@red-cup-engineering/header").Head, tail?: T];',
+    'type Value<T> = T extends infer V extends import("@red-cup-engineering/value").T ? V : T;',
+    'type Labels = `label-${import("@red-cup-engineering/label").Name}`;',
+    'type Select = import(`@red-cup-engineering/selector`).Select;',
+  ].join("\n");
+  const expected = ["header", "label", "model", "selector", "value"].map(name => prefix + name);
+  assert.deepEqual(fallback.houseSpecifiersOfText(source, { fileName }), expected);
+  assert.deepEqual(houseSpecifiersOfText(source, { fileName }), expected);
+});
