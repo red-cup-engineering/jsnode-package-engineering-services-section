@@ -16,9 +16,7 @@
  * pass. `exportAdditions` proposes the one export each in-repository `unexported-interface` needs,
  * only where exactly one conventional file carries the subpath.
  */
-import typescript from "typescript";
-import { HOUSE_SCOPE, codeRole, createPackageImportReader } from "../package-imports.mjs";
-const { houseSpecifiersOfText } = createPackageImportReader(typescript);
+import { HOUSE_SCOPE, codeRole, houseSpecifiersOfText } from "../package-imports-installed.mjs";
 import { exportKeyForSubpath, exportTargets, resolveExportSubpath } from "./exports/resolve.mjs";
 
 /** Every finding class this checker can emit: break classes guix-machine-release-service's BREAK_CLASSES also names. */

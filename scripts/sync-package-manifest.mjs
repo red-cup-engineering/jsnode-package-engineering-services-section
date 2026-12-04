@@ -93,13 +93,12 @@ async function checkPnpmContract(args, mode) {
 
 async function syncRepositoryManifests() {
   const [
-    { default: typescript }, { createPackageImportReader }, { ownedFiles, packageRoots },
+    { importsOfFiles }, { ownedFiles, packageRoots },
     { formatManifestLike, syncPackageManifest }, { testPlan },
   ] = await Promise.all([
-    import("typescript"), import("../src/package-imports.mjs"), import("../src/package-tree.mjs"),
+    import("../src/package-imports-installed.mjs"), import("../src/package-tree.mjs"),
     import("../src/sync-package-manifest.mjs"), import("../src/package-test-plan.mjs"),
   ]);
-  const { importsOfFiles } = createPackageImportReader(typescript);
   const mode = process.argv.includes("--write") ? "write" : "check";
   const adding = process.argv.includes("--add");
   const enrolling = process.argv.includes("--receiving-tests");
